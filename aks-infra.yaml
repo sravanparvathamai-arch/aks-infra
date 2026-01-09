@@ -1,0 +1,76 @@
+trigger:
+- main
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  azureServiceConnection: 'sravan-serviceconnection'
+  resourceGroup: 'rg-aks-ais'
+  location: 'eastus'
+  aksClusterName: 'aks-ais-cluster'
+  nodeCount: 2
+  nodeVMSize: 'Standard_DC2ds_v3'
+  kubernetesVersion: '1.32.1'
+
+stages:
+- stage: Deploy_AKS
+  displayName: Deploy AKS Cluster
+  jobs:
+  - job: AKS_Deployment
+    displayName: Create AKS
+    steps:
+
+    - task: AzureCLI@2
+      displayName: Create Resource Group
+      inputs:
+        azureSubscription: $(azureServiceConnection)
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          az group create \
+            --name $(resourceGroup) \
+            --location $(location)
+    - task: AzureCLI@2
+      displayName: Register Required Azure Providers
+      inputs:
+        azureSubscription: $(azureServiceConnection)
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          az provider register --namespace Microsoft.OperationalInsights
+          az provider register --namespace Microsoft.ContainerService
+          az provider register --namespace Microsoft.Insights
+    - task: AzureCLI@2
+      displayName: Create AKS Cluster
+      inputs:
+        azureSubscription: $(azureServiceConnection)
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          az aks create \
+            --resource-group $(resourceGroup) \
+            --name $(aksClusterName) \
+            --node-count $(nodeCount) \
+            --node-vm-size $(nodeVMSize) \
+            --kubernetes-version $(kubernetesVersion) \
+            --enable-managed-identity \
+            --enable-addons monitoring \
+            --generate-ssh-keys
+
+    - task: AzureCLI@2
+      displayName: Get AKS Credentials
+      inputs:
+        azureSubscription: $(azureServiceConnection)
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          az aks get-credentials \
+            --resource-group $(resourceGroup) \
+            --name $(aksClusterName) \
+            --overwrite-existing
+
+    - script: |
+        kubectl get nodes
+      displayName: Verify Cluster
+    
